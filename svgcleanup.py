@@ -4,195 +4,107 @@
 # Copyright Mark "Klowner" Riedesel
 # https://github.com/Klowner/inkscape-applytransforms
 #
-import inkex
+# Modified for Vectour maps, whose parser reads only rects and paths, none with a transform.
+#
 import math
-from inkex.paths import CubicSuperPath, Path
+
+import inkex
+from inkex.paths.interfaces import PathCommand
 from inkex.transforms import Transform
-from inkex.styles import Style
+from inkex.units import parse_unit
 
-NULL_TRANSFORM = Transform([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+# Inkscape's own default precision: inkex's 6 digits would move a path's points by up to 0.0005 px, and anything finer
+# writes float noise (108.42100000000001).
+NUMBER = "{:.8g}"
+PathCommand.number_template = NUMBER
+
+# The vectour parser can't read these shapes, so they always become paths.
+TO_PATH_TAGS = {inkex.addNS(tag, 'svg') for tag in ('circle', 'ellipse', 'line', 'polygon', 'polyline')}
+UNSUPPORTED_TAGS = {inkex.addNS(tag, 'svg') for tag in ('text', 'image', 'use')}
+GEOMETRY_ATTRS = {'x', 'y', 'width', 'height', 'rx', 'ry', 'cx', 'cy', 'r', 'points', 'x1', 'y1', 'x2', 'y2'}
+# The vectour parser finds a path by its label (e.g. a street's `baseline`), so it must survive.
+LABEL = inkex.addNS('label', 'inkscape')
 
 
-class ApplyTransform(inkex.EffectExtension):
-    def __init__(self):
-        super(ApplyTransform, self).__init__()
+def is_axis_aligned(transf):
+    return (math.isclose(transf.b, 0, abs_tol=1e-9) and math.isclose(transf.c, 0, abs_tol=1e-9)) or \
+        (math.isclose(transf.a, 0, abs_tol=1e-9) and math.isclose(transf.d, 0, abs_tol=1e-9))
 
+
+class SvgCleanup(inkex.EffectExtension):
     def effect(self):
-        if self.svg.selected:
-            for (_, shape) in self.svg.selected.items():
-                self.recursiveFuseTransform(shape)
-        else:
-            self.recursiveFuseTransform(self.document.getroot())
+        nodes = self.svg.selected.values() if self.svg.selected else [self.document.getroot()]
+        for node in nodes:
+            self.fuse(node, Transform())
+
+    def fuse(self, node, parent):
+        if not isinstance(node, inkex.BaseElement):
+            return
+        # Not node.get, which rewrites the attribute in inkex's own format.
+        transf = parent @ Transform(node.attrib.get('transform'))
+
+        if node.tag in UNSUPPORTED_TAGS:
+            # Its own transform is left as written, so that it isn't rewritten for nothing.
+            if parent:
+                node.set('transform', str(transf))
+                inkex.errormsg(f"Shape {node.TAG} ({node.get('id')}) not yet supported. Not all transforms will be applied. Try Object to path first")
+            return
+
+        node.attrib.pop('transform', None)
+        # A rect stays a rect only if it stays axis-aligned: otherwise it would need a transform of its own.
+        if node.tag in TO_PATH_TAGS or (isinstance(node, inkex.Rectangle) and not is_axis_aligned(transf)):
+            node = self.to_path(node)
+
+        if transf:
+            if isinstance(node, inkex.PathElement):
+                # Inkscape would rebuild the path from these (shape types, path effects), undoing the transform.
+                for name in [n for n in node.attrib if ('sodipodi' in n or 'inkscape' in n) and n != LABEL]:
+                    del node.attrib[name]
+                node.path = node.path.to_absolute().transform(transf)
+            elif isinstance(node, inkex.Rectangle):
+                self.bake_rect(node, transf)
+            self.scale_stroke_width(node, transf)
+
+        # A copy, as a child replaced by a path would end the iteration.
+        for child in list(node):
+            self.fuse(child, transf)
 
     @staticmethod
-    def objectToPath(node):
-        if node.tag == inkex.addNS('g', 'svg'):
-            return node
+    def to_path(node):
+        path = inkex.PathElement()
+        for name, value in node.attrib.items():
+            if name not in GEOMETRY_ATTRS:
+                path.set(name, value)
+        path.path = node.path
+        path.tail = node.tail
+        node.replace_with(path)
+        return path
 
-        if node.tag == inkex.addNS('path', 'svg') or node.tag == 'path':
-            for attName in node.attrib.keys():
-                if ("sodipodi" in attName) or ("inkscape" in attName):
-                    del node.attrib[attName]
-            return node
+    @staticmethod
+    def bake_rect(node, transf):
+        x1, y1 = transf.apply_to_point((node.left, node.top))
+        x2, y2 = transf.apply_to_point((node.left + node.width, node.top + node.height))
+        node.set('x', NUMBER.format(min(x1, x2)))
+        node.set('y', NUMBER.format(min(y1, y2)))
+        node.set('width', NUMBER.format(abs(x2 - x1)))
+        node.set('height', NUMBER.format(abs(y2 - y1)))
+        # Turned by 90 degrees, a rect's radii swap, which the linear part of the transform does by itself.
+        radii = transf.apply_to_point((node.rx, node.ry)) - transf.apply_to_point((0, 0))
+        for name, radius in zip(('rx', 'ry'), radii):
+            if node.get(name):
+                node.set(name, NUMBER.format(abs(radius)))
 
-        return node
+    def scale_stroke_width(self, node, transf):
+        # Parsed apart from node.style, which would rewrite the attribute even if no stroke width is found.
+        style = inkex.Style(node.attrib.get('style', ''))
+        width = style.get('stroke-width')
+        # Skips keywords like `inherit`, which unittouu would turn into 0.
+        if width is None or parse_unit(width) is None:
+            return
+        width = self.svg.unittouu(width) / self.svg.unittouu('1px')
+        style['stroke-width'] = NUMBER.format(width * math.sqrt(abs(transf.a * transf.d - transf.b * transf.c)))
+        node.set('style', str(style))
 
-    def scaleStrokeWidth(self, node, transf):
-        if 'style' in node.attrib:
-            style = node.attrib.get('style')
-            style = dict(Style.parse_str(style))
-            update = False
-
-            if 'stroke-width' in style:
-                try:
-                    stroke_width = self.svg.unittouu(style.get('stroke-width')) / self.svg.unittouu("1px")
-                    stroke_width *= math.sqrt(abs(transf.a * transf.d - transf.b * transf.c))
-                    style['stroke-width'] = str(stroke_width)
-                    update = True
-                except AttributeError as e:
-                    pass
-
-            if update:
-                node.attrib['style'] = Style(style).to_str()
-
-    def transformRectangle(self, node, transf: Transform):
-        x = float(node.get('x', '0'))
-        y = float(node.get('y', '0'))
-        width = float(node.get('width', '0'))
-        height = float(node.get('height', '0'))
-        rx = float(node.get('rx', '0'))
-        ry = float(node.get('ry', '0'))
-
-        # Extract translation, scaling and rotation
-        a, b, c, d = transf.a, transf.b, transf.c, transf.d
-        tx, ty = transf.e, transf.f
-        sx = math.sqrt(a**2 + c**2)
-        sy = math.sqrt(b**2 + d**2)
-        angle = math.degrees(math.atan2(b, a))
-
-        # Calculate the center of the rectangle
-        cx = x + width / 2
-        cy = y + height / 2
-
-        # Apply the transformation to the center point
-        new_cx, new_cy = transf.apply_to_point((cx, cy))
-        new_x = new_cx - (width * sx) / 2
-        new_y = new_cy - (height * sy) / 2
-
-        # Update rectangle attributes
-        node.set('x', str(new_x))
-        node.set('y', str(new_y))
-        node.set('width', str(width * sx))
-        node.set('height', str(height * sy))
-      
-        # Apply scale to rx and ry if they exist
-        if rx > 0:
-            node.set('rx', str(rx * sx))
-        if ry > 0:
-            node.set('ry', str(ry * sy))
-  
-        # Add rotation if it exists
-        if abs(angle) > 1e-6:
-            tr = Transform(f"rotate({angle:.6f},{new_cx:.6f},{new_cy:.6f})")
-            node.set('transform',tr)
-
-    def recursiveFuseTransform(self, node, transf=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]):
-
-        transf = Transform(transf) @ Transform(node.get("transform", None))
-
-        if 'transform' in node.attrib:
-            del node.attrib['transform']
-
-        node = ApplyTransform.objectToPath(node)
-
-        if transf == NULL_TRANSFORM:
-            # Don't do anything if there is effectively no transform applied
-            # reduces alerts for unsupported nodes
-            pass
-        elif 'd' in node.attrib:
-            d = node.get('d')
-            p = CubicSuperPath(d)
-            p = Path(p).to_absolute().transform(transf, True)
-            node.set('d', str(Path(CubicSuperPath(p).to_path())))
-
-            self.scaleStrokeWidth(node, transf)
-
-        elif node.tag in [inkex.addNS('polygon', 'svg'),
-                          inkex.addNS('polyline', 'svg')]:
-            points = node.get('points')
-            points = points.strip().split(' ')
-            for k, p in enumerate(points):
-                if ',' in p:
-                    p = p.split(',')
-                    p = [float(p[0]), float(p[1])]
-                    p = transf.apply_to_point(p)
-                    p = [str(p[0]), str(p[1])]
-                    p = ','.join(p)
-                    points[k] = p
-            points = ' '.join(points)
-            node.set('points', points)
-
-            self.scaleStrokeWidth(node, transf)
-
-        elif node.tag in [inkex.addNS("ellipse", "svg"), inkex.addNS("circle", "svg")]:
-
-            def isequal(a, b):
-                return abs(a - b) <= transf.absolute_tolerance
-
-            if node.TAG == "ellipse":
-                rx = float(node.get("rx"))
-                ry = float(node.get("ry"))
-            else:
-                rx = float(node.get("r"))
-                ry = rx
-
-            cx = float(node.get("cx"))
-            cy = float(node.get("cy"))
-            sqxy1 = (cx - rx, cy - ry)
-            sqxy2 = (cx + rx, cy - ry)
-            sqxy3 = (cx + rx, cy + ry)
-            newxy1 = transf.apply_to_point(sqxy1)
-            newxy2 = transf.apply_to_point(sqxy2)
-            newxy3 = transf.apply_to_point(sqxy3)
-
-            node.set("cx", (newxy1[0] + newxy3[0]) / 2)
-            node.set("cy", (newxy1[1] + newxy3[1]) / 2)
-            edgex = math.sqrt(
-                abs(newxy1[0] - newxy2[0]) ** 2 + abs(newxy1[1] - newxy2[1]) ** 2
-            )
-            edgey = math.sqrt(
-                abs(newxy2[0] - newxy3[0]) ** 2 + abs(newxy2[1] - newxy3[1]) ** 2
-            )
-
-            if not isequal(edgex, edgey) and (
-                node.TAG == "circle"
-                or not isequal(newxy2[0], newxy3[0])
-                or not isequal(newxy1[1], newxy2[1])
-            ):
-                inkex.utils.errormsg(f"Warning: Shape {node.TAG} ({node.get('id')}) is approximate only, try Object to path first for better results")
-
-            if node.TAG == "ellipse":
-                node.set("rx", edgex / 2)
-                node.set("ry", edgey / 2)
-            else:
-                node.set("r", edgex / 2)
-
-        elif node.tag == inkex.addNS('rect', 'svg'):
-            self.transformRectangle(node, transf)
-            self.scaleStrokeWidth(node, transf)
-
-        elif node.tag in [inkex.addNS('text', 'svg'),
-                          inkex.addNS('image', 'svg'),
-                          inkex.addNS('use', 'svg')]:
-            node.attrib['transform'] = str(transf)
-            inkex.utils.errormsg(f"Shape {node.TAG} ({node.get('id')}) not yet supported. Not all transforms will be applied. Try Object to path first")
-
-        else:
-            # e.g. <g style="...">
-            self.scaleStrokeWidth(node, transf)
-
-        for child in node.getchildren():
-            self.recursiveFuseTransform(child, transf)
 
 if __name__ == '__main__':
-    ApplyTransform().run()
+    SvgCleanup().run()

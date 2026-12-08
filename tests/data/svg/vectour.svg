@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+  xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+  viewBox="0 0 500 500">
+
+  <!-- Untouched: no transform anywhere above, so nothing may change (not even sodipodi:nodetypes). -->
+  <g id="untouched" inkscape:groupmode="layer" inkscape:label="untouched" style="stroke-width:1.04397">
+    <path id="plain-path" d="M 10,10 H 50" sodipodi:nodetypes="cc" inkscape:label="baseline" style="stroke-width:1" />
+    <rect id="plain-rect" x="10" y="20" width="3" height="3" style="stroke-width:1" />
+    <image id="plain-image" width="10" height="10" x="0" y="0" transform="matrix(1.02109,0,0,0.935574,-1.21903,16.8013)" />
+  </g>
+
+  <!-- A scaled street layer: the baseline path keeps its label, its line stays a line. -->
+  <g id="street" inkscape:groupmode="layer" inkscape:label="street:Some street" transform="scale(2)">
+    <path id="baseline" d="M 10,100 L 60,100" sodipodi:nodetypes="cc" inkscape:label="baseline" inkscape:original-d="M 0,0" style="stroke-width:1" />
+  </g>
+
+  <!-- Flipped and turned rects stay rects; a rect turned by any other angle becomes a path. -->
+  <g id="flipped" transform="translate(300,0) scale(-1,1)">
+    <rect id="flipped-rect" x="10" y="200" width="3" height="4" style="stroke-width:1" />
+  </g>
+  <g id="turned" transform="rotate(90,100,300)">
+    <rect id="turned-rect" x="100" y="300" width="20" height="10" rx="2" ry="1" />
+  </g>
+  <rect id="rotated-rect" inkscape:label="outline" x="200" y="300" width="20" height="10" transform="rotate(30)" style="stroke-width:inherit" />
+
+  <!-- Shapes the parser can't read become paths, even without a transform. -->
+  <circle id="circle" cx="400" cy="400" r="10" />
+  <polygon id="triangle" points="300,400 320,400 310,420" inkscape:label="triangle" />
+
+  <!-- Text inside a transformed group keeps a combined transform, its tspans untouched. -->
+  <g id="text-group" transform="translate(5,5)">
+    <text id="text" x="10" y="480" style="stroke-width:1"><tspan id="tspan" style="stroke-width:1">Text</tspan></text>
+  </g>
+</svg>

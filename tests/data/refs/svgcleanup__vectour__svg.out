@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" viewBox="0 0 500 500">
+
+  <!-- Untouched: no transform anywhere above, so nothing may change (not even sodipodi:nodetypes). -->
+  <g id="untouched" inkscape:groupmode="layer" inkscape:label="untouched" style="stroke-width:1.04397">
+    <path id="plain-path" d="M 10,10 H 50" sodipodi:nodetypes="cc" inkscape:label="baseline" style="stroke-width:1"/>
+    <rect id="plain-rect" x="10" y="20" width="3" height="3" style="stroke-width:1"/>
+    <image id="plain-image" width="10" height="10" x="0" y="0" transform="matrix(1.02109,0,0,0.935574,-1.21903,16.8013)"/>
+  </g>
+
+  <!-- A scaled street layer: the baseline path keeps its label, its line stays a line. -->
+  <g id="street" inkscape:groupmode="layer" inkscape:label="street:Some street">
+    <path id="baseline" d="M 20 200 L 120 200" inkscape:label="baseline" style="stroke-width:2"/>
+  </g>
+
+  <!-- Flipped and turned rects stay rects; a rect turned by any other angle becomes a path. -->
+  <g id="flipped">
+    <rect id="flipped-rect" x="287" y="200" width="3" height="4" style="stroke-width:1"/>
+  </g>
+  <g id="turned">
+    <rect id="turned-rect" x="90" y="300" width="10" height="20" rx="1" ry="2"/>
+  </g>
+  <path id="rotated-rect" inkscape:label="outline" style="stroke-width:inherit" d="M 23.205081 359.80762 L 40.525589 369.80762 L 35.525589 378.46788 L 18.205081 368.46788 Z"/>
+
+  <!-- Shapes the parser can't read become paths, even without a transform. -->
+  <path id="circle" d="M 400 390 a 10 10 0 1 0 10 10 a 10 10 0 0 0 -10 -10 z"/>
+  <path id="triangle" inkscape:label="triangle" d="M 300 400 L 320 400 L 310 420 Z"/>
+
+  <!-- Text inside a transformed group keeps a combined transform, its tspans untouched. -->
+  <g id="text-group">
+    <text id="text" x="10" y="480" style="stroke-width:1" transform="translate(5, 5)"><tspan id="tspan" style="stroke-width:1">Text</tspan></text>
+  </g>
+</svg>

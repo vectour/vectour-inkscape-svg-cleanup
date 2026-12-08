@@ -1,39 +1,42 @@
-# inkscape-applytransforms
-An Inkscape extension which recursively applies transformations to shapes.
+# vectour-inkscape-apply-transforms (SVG Cleanup)
+An Inkscape extension which recursively applies transformations to shapes, so that Vectour map .svg files can be read
+by the Vectour map parser. A fork of [Klowner/inkscape-applytransforms](https://github.com/Klowner/inkscape-applytransforms) (GPL 2.0).
 
-Note that performing this operation on certain shapes (stars, lpes, ...) will convert them to paths,
-and clones are affected in strange ways due to clone transforms behave.
+The parser reads only rects and paths, none with a `transform`, and finds some paths by their label. So, unlike the
+original:
+- `inkscape:label` is kept on paths (e.g. a street's `baseline`).
+- A rect stays a rect whenever the transform keeps it axis-aligned (moved, scaled, flipped or turned by 90°). Turned
+  by any other angle, it becomes a path instead of keeping a `transform`.
+- Circles, ellipses, lines, polygons and polylines always become paths.
+- Shapes and layers without a transform above them are left untouched (no `sodipodi:nodetypes` dropped, nothing
+  reformatted), so the diff shows only what was baked.
+- Path segments keep their kind: lines stay lines and arcs stay arcs (the original turned them all into cubic curves).
+- Numbers are written with Inkscape's 8 significant digits.
+- Stroke widths of ellipses are scaled too, and keywords like `inherit` are left alone instead of becoming 0.
+- Text inside a transformed group gets one combined transform, its tspans are left alone.
 
-**update 2020-7-27** - updated to work with Inkscape 1.0+. Use legacy branch `inkscape-pre1.0-compat` for prior version of Inkscape.
-
-**update 2016-1-5** - now only affects selected shapes when there is an active selection.
+Text, images and clones (`use`) still keep a `transform` of their own.
 
 ## Installation
 
-Download `applytransform.inx` and `applytransform.py`, then copy them to the Inkscape installation folder subdirectory `share\inkscape\extensions`.
-  * On Windows this may be `C:\Program Files\Inkscape\share\inkscape\extensions` (or `%appdata%\inkscape\extensions` if you don't want to install globally)
-  * On Ubuntu, this may be `/usr/share/inkscape/extensions/` or (`~/.config/inkscape/extensions` if you don't want to install globally)
-  * On macOS, this may be `~/Library/Application Support/org.inkscape.Inkscape/config/inkscape/extensions`
+Copy `svgcleanup.inx` and `svgcleanup.py` to your Inkscape user extensions folder:
+  * On Linux, `~/.config/inkscape/extensions`
+  * On Windows, `%appdata%\inkscape\extensions`
+  * On macOS, `~/Library/Application Support/org.inkscape.Inkscape/config/inkscape/extensions`
   * Generally, you should be able to go to the Inkscape Preferences, select `System`, and see the path for `User extensions`
-  
-If the downloaded files have `.txt` suffixes added by GitHub, be sure to remove them. Restart Inkscape if it's running.
 
-### Arch Linux
-This package is also available via the [AUR](https://aur.archlinux.org/packages/inkscape-applytransforms-git/).
-```bash
-pacaur -S inkscape-applytransforms-git
-```
+Restart Inkscape if it's running.
 
 ## Usage
 
-Activate the extension from the main menu:
+Select the `shopping_center` layer's content (or nothing, for the whole document) and run:
 
-> Extensions | Modify Path | Apply Transform
+> Extensions | Vectour | SVG Cleanup
 
 or use it from the command line. The id of the extension is automatically available as an action:
 
-> `inkscape -g --actions com.klowner.filter.apply-transform test.svg`
+> `inkscape -g --actions ee.vectour.svg-cleanup map.svg`
 
-or for older versions of Inkscape:
+## Tests
 
-> `inkscape -g --verb com.klowner.filter.apply_transform test.svg`
+See [TESTING.md](TESTING.md).
