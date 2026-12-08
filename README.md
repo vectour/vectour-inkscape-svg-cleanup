@@ -1,4 +1,4 @@
-# vectour-inkscape-apply-transforms (SVG Cleanup)
+# vectour-inkscape-svg-cleanup
 An Inkscape extension which recursively applies transformations to shapes, so that Vectour map .svg files can be read
 by the Vectour map parser. A fork of [Klowner/inkscape-applytransforms](https://github.com/Klowner/inkscape-applytransforms) (GPL 2.0).
 
